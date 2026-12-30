@@ -907,10 +907,12 @@ Their local testbenches are run with
   until the scoreboard drains (dropped on a commit flush). The AMO read
   entry does not count (`ret` = 0). minstret/minstreth accesses take the
   serialized CSR path, so reads see all older instructions and a write is
-  not incremented by its own instruction.
+  not incremented by its own instruction. mcountinhibit accesses take the
+  same path, so an older mul/div that commits after the write is counted
+  under the old setting.
 - **Reproducer:** `sim/tests_2/rtl_bug_minstret_write_order/` (PMODE=1);
   `sim/tests_2/rtl_bug_minstret_count/` (RV32, PMODE=0; branches, AMO,
-  faulting load, ecall, local-count stall).
+  faulting load, ecall, local-count stall, mcountinhibit).
 - **Evidence:** `/home/scratch/fortress/kunyanliu/kudu_temp/rtl_review5_z93jS7Dl/csr/rtl_minstret_write_order_20261019_124955_1688594/`
   (conf1), `..._125030_1689884/` (conf2), `..._125056_1691131/` (conf3).
   Each has `default/` and `delayed/` failing and `sail/` passing.

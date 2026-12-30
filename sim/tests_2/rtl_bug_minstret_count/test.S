@@ -19,6 +19,10 @@
 #   6. an AMO whose read faults: does not retire.
 #   7. mcountinhibit.IR set: nothing counts.
 #   8. compressed instructions, including a compressed branch loop.
+#   9. mcountinhibit.IR set while two mul instructions are still in flight:
+#      they are older than the write and count.
+#  10. mcountinhibit.IR cleared while two mul instructions are still in
+#      flight: they are older than the write and do not count.
 # Prints "MINSTRET COUNT PASS" or "MINSTRET COUNT FAIL case=<n> diff=<d>".
 .option norelax
 .option norvc
@@ -158,6 +162,30 @@ trap_ret6:
     sub t1, s2, s1
     li t0, 9
     bne t1, t0, fail_t1
+
+    # case 9: 1 + 2 + 1 = 4
+    li s4, 9
+    li t2, 7
+    csrr s1, minstret            # 1
+    mul t0, t0, t2               # 2
+    mul t0, t0, t2
+    csrwi mcountinhibit, 4       # 1
+    csrr s2, minstret
+    csrwi mcountinhibit, 0
+    sub t1, s2, s1
+    li t0, 4
+    bne t1, t0, fail_t1
+
+    # case 10
+    li s4, 10
+    csrwi mcountinhibit, 4
+    csrr s1, minstret
+    mul t0, t0, t2
+    mul t0, t0, t2
+    csrwi mcountinhibit, 0
+    csrr s2, minstret
+    sub t1, s2, s1
+    bnez t1, fail_t1
 
     la a0, msg_pass
     jal puts

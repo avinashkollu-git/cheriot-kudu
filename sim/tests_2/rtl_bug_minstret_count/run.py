@@ -4,11 +4,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """rtl_bug_minstret_count: KUDU-019, minstret counts retired instructions.
 
-Eight cases read minstret around a fixed sequence and check the difference:
+Ten cases read minstret around a fixed sequence and check the difference:
 csrw minstret, a mixed sequence (branches in a loop, mul/div, loads/stores,
 jal, fence, fence.i, AMO), a faulting load followed by younger branches,
 ecall, 20 branches issued behind a divide, an AMO whose read faults,
-mcountinhibit.IR, and compressed instructions. The faulting load and AMO
+mcountinhibit.IR, compressed instructions, and mcountinhibit.IR set or
+cleared while older mul instructions are in flight. The faulting load and AMO
 use +DATA_ERR_ADDR; the delayed runs let the younger branches issue before
 the fault is seen.
 

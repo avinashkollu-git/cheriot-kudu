@@ -396,7 +396,7 @@ module kudu_fcov_id
     // The terms come from mutually exclusive opcodes -- fence.i is MISC_MEM
     // funct3==1, ecall/ebreak/mret/dret/wfi are SYSTEM funct3==0 decoded by a
     // unique case on instr[31:20], and csrw is SYSTEM funct3!=0 -- so exactly
-    // one bit is set whenever valid is high (see rtl/ir_decoder.sv:127-137).
+    // one bit is set whenever valid is high (see rtl/ir_decoder.sv:127-138).
     cp_sysctl0: coverpoint {ira_dec_o.sysctl.csrw,   ira_dec_o.sysctl.fencei,
                             ira_dec_o.sysctl.ebrk,   ira_dec_o.sysctl.ecall,
                             ira_dec_o.sysctl.wfi,    ira_dec_o.sysctl.dret,
@@ -863,11 +863,12 @@ module kudu_sva_id
     s.wfi    = (i == 32'h1050_0073);
     s.fencei = (i[6:0] == 7'h0f) && (i[14:12] == 3'b001);
     // csrrw/csrrwi always write; csrrs/c(i) write only with a non-zero rs1/uimm
-    // (mstatus, mie); any access to cpuctrl, minstret or minstreth is serialized
+    // (mstatus, mie); any access to cpuctrl, minstret(h) or mcountinhibit is serialized
     s.csrw   = (i[6:0] == 7'h73) && (i[14:12] != 3'b000) &&
                ((!(i[13] && (i[19:15] == 5'h0)) &&
                  ((i[31:20] == 12'h300) || (i[31:20] == 12'h304))) ||
-                (i[31:20] == 12'h7c0) || (i[31:20] == 12'hb02) || (i[31:20] == 12'hb82));
+                (i[31:20] == 12'h7c0) || (i[31:20] == 12'hb02) || (i[31:20] == 12'hb82) ||
+                (i[31:20] == 12'h320));
     s.valid  = s.ecall | s.ebrk | s.mret | s.dret | s.wfi | s.fencei | s.csrw;
     return s;
   endfunction
@@ -908,7 +909,7 @@ module kudu_sva_id
     assign legal   = !$isunknown(insn) && !ref_illegal(insn, cheri_pmode);
     assign use_ref = ref_rf_use(insn);
 
-    // rtl/ir_decoder.sv:183-501,:142: illegal_insn flags exactly the encodings that are
+    // rtl/ir_decoder.sv:185-506,:143: illegal_insn flags exactly the encodings that are
     // not RV32IMAC+B(+CHERIoT in pmode), plus x16..x31 operands in pmode (RV32E).
     AssertDecIllegalRef: assert property (@(posedge clk_i) disable iff (!rst_ni)
       !$isunknown(insn) |-> dec_res[k].errs.illegal_insn == ref_illegal(insn, cheri_pmode));
@@ -921,7 +922,7 @@ module kudu_sva_id
                 (dec_res[k].rs2 == (use_ref[1] ? insn[24:20] : 5'h0)) &&
                 (dec_res[k].rd  == (use_ref[2] ? insn[11:7]  : 5'h0)));
 
-    // rtl/ir_decoder.sv:107,:150-501: legal instructions are routed to the right pipeline,
+    // rtl/ir_decoder.sv:107,:151-506: legal instructions are routed to the right pipeline,
     // only AMOs (not lr/sc) are complex, and is_csr marks Zicsr and cspecialrw.
     AssertDecPipeRef: assert property (@(posedge clk_i) disable iff (!rst_ni)
       legal |-> (dec_res[k].pl_type == ref_pl(insn)) &&
@@ -930,9 +931,9 @@ module kudu_sva_id
                                        ((insn[6:0] == 7'h5b) && (insn[14:12] == 3'b000) &&
                                         (insn[31:25] == 7'h01)))));
 
-    // rtl/ir_decoder.sv:130-140: special-case (sysctl) flags of legal instructions match
+    // rtl/ir_decoder.sv:130-141: special-case (sysctl) flags of legal instructions match
     // their exact encodings (ecall/ebreak/mret/dret/wfi/fence.i/mstatus|mie write, any
-    // cpuctrl/minstret/minstreth access).
+    // cpuctrl/minstret(h)/mcountinhibit access).
     AssertDecSysctlRef: assert property (@(posedge clk_i) disable iff (!rst_ni)
       legal |-> (dec_res[k].sysctl == ref_sysctl(insn)));
 
@@ -941,11 +942,11 @@ module kudu_sva_id
     AssertDecAnyErrMatchesErrs: assert property (@(posedge clk_i) disable iff (!rst_ni)
       dec_res[k].any_err == (|dec_res[k].errs));
 
-    // rtl/ir_decoder.sv:518-552: at most one CHERI operation is decoded per instruction.
+    // rtl/ir_decoder.sv:523-557: at most one CHERI operation is decoded per instruction.
     AssertDecCheriOpOneHot: assert property (@(posedge clk_i) disable iff (!rst_ni)
       $onehot0(dec_res[k].cheri_op));
 
-    // rtl/ir_decoder.sv:252-256,:207-226,:475-494: a CHERI operation (incl. auipcc/clc/csc)
+    // rtl/ir_decoder.sv:254-258,:209-228,:480-499: a CHERI operation (incl. auipcc/clc/csc)
     // is decoded on a legal instruction only in CHERIoT mode, and exactly for the
     // CHERIoT opcodes.
     AssertDecCheriOpRef: assert property (@(posedge clk_i) disable iff (!rst_ni)
@@ -955,7 +956,7 @@ module kudu_sva_id
                                   (((insn[6:0] == 7'h03) || (insn[6:0] == 7'h23)) &&
                                    (insn[14:12] == 3'b011))))));
 
-    // rtl/ir_decoder.sv:559-575: PCC bounds check of a live fetch uses the fetched length,
+    // rtl/ir_decoder.sv:564-580: PCC bounds check of a live fetch uses the fetched length,
     // which is 2 bytes when the first fetch word errored (Sail riscv_fetch); KUDU-070.
     assign allow_all = (pcc_cap_i.base32 == 32'h0) && pcc_cap_i.top33[32];
     assign fetch_end = {1'b0, dec_in[k].pc} +

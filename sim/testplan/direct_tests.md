@@ -239,7 +239,9 @@ output lines and the pre-fix symptom.
 - **rtl_bug_minstret_count** (KUDU-019): the minstret difference must be
   exact around csrw minstret, a mixed sequence (branches, mul/div, loads and
   stores, jal, fence, fence.i, AMO), a faulting load with younger branches,
-  ecall, and 20 branches issued behind a divide.
+  ecall, 20 branches issued behind a divide, an AMO whose read faults,
+  mcountinhibit.IR set, compressed instructions, and mcountinhibit.IR set or
+  cleared while older mul instructions are still in flight.
 - **rtl_bug_misa_value** (KUDU-020): misa must read back the implemented
   extensions only, on rv32, PMODE=0 and PMODE=1.
 - **rtl_bug_umode_priv** (KUDU-034, 038): MRET and WFI must trap in U-mode;
